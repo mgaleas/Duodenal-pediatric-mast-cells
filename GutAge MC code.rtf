@@ -1,0 +1,213 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2709
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww12980\viewh15880\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0  ############################################################\
+# Gut-AGE Pediatric Duodenum Mast Cells\
+# Reproducible analysis script \
+############################################################\
+\
+# -----------------------------\
+# 0) Housekeeping\
+# -----------------------------\
+rm(list = ls())\
+gc()\
+\
+# Set a folder where figures/tables will save (EDIT THIS)\
+outdir <- "publication_outputs"\
+dir.create(outdir, showWarnings = FALSE, recursive = TRUE)\
+\
+# -----------------------------\
+# 1) Load libraries\
+# -----------------------------\
+library(Seurat)\
+library(ggplot2)\
+\
+# Enrichment packages\
+if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")\
+for (p in c("clusterProfiler","org.Hs.eg.db","enrichplot","ReactomePA")) \{\
+  if (!requireNamespace(p, quietly = TRUE)) BiocManager::install(p, update = FALSE)\
+\}\
+library(clusterProfiler)\
+library(org.Hs.eg.db)\
+library(enrichplot)\
+library(ReactomePA)\
+\
+# Optional helpers\
+if (!requireNamespace("patchwork", quietly = TRUE)) install.packages("patchwork")\
+library(patchwork)\
+\
+# -----------------------------\
+# 2) Load Seurat object\
+# -----------------------------\
+# Option A: RDS\
+# seurat_obj <- readRDS("path/to/mast_cell_seurat_obj.rds")\
+\
+# Option B: RData\
+# load("path/to/mast_cell_seurat_obj.RData")  # ensure object is named seurat_obj\
+\
+# Quick sanity\
+stopifnot(exists("seurat_obj"))\
+cat("Cells:", ncol(seurat_obj), "Genes:", nrow(seurat_obj), "\\n")\
+print(Assays(seurat_obj))\
+\
+# -----------------------------\
+# 3) Set assay + identities\
+# -----------------------------\
+# Use SCT if present (typical for integration/SCTransform). If not, use RNA.\
+if ("SCT" %in% Assays(seurat_obj)) \{\
+  DefaultAssay(seurat_obj) <- "SCT"\
+\} else \{\
+  DefaultAssay(seurat_obj) <- "RNA"\
+\}\
+\
+# Ensure cluster identities\
+Idents(seurat_obj) <- "seurat_clusters"\
+seurat_obj$seurat_clusters <- factor(seurat_obj$seurat_clusters, levels = c("0","1"))\
+Idents(seurat_obj) <- "seurat_clusters"\
+table(Idents(seurat_obj))\
+\
+# -----------------------------\
+# 4) Figure 1: Cluster UMAP + canonical mast cell markers\
+# -----------------------------\
+p_umap <- DimPlot(seurat_obj, reduction = "umap", pt.size = 0.4) + NoLegend()\
+p_id_violin <- VlnPlot(seurat_obj, features = c("TPSAB1","KIT","CPA3","MS4A2"),\
+                      pt.size = 0.2)\
+\
+ggsave(file.path(outdir, "Fig1A_UMAP_clusters.png"), p_umap, width = 5.5, height = 4.2, dpi = 400)\
+ggsave(file.path(outdir, "Fig1B_MastCellMarkers_Vln.png"), p_id_violin, width = 8, height = 4, dpi = 400)\
+\
+# -----------------------------\
+# 5) Figure 2A: Activation/signaling DotPlot\
+# -----------------------------\
+genes_2A <- c("SYK","LYN","FCER1G","ENPP3","STAT3")\
+p2A <- DotPlot(seurat_obj, features = genes_2A, dot.scale = 8) +\
+  RotatedAxis() + theme(axis.title.x = element_blank())\
+\
+ggsave(file.path(outdir, "Fig2A_Activation_DotPlot.png"), p2A, width = 7, height = 3.8, dpi = 400)\
+\
+# -----------------------------\
+# 6) Figure 2B: Cluster-enriched markers (SIGLEC6, ST8SIA6, + novel transcript)\
+# -----------------------------\
+genes_2B <- c("SIGLEC6","ST8SIA6","AC092979.1")\
+p2B <- VlnPlot(seurat_obj, features = genes_2B, pt.size = 0.2)\
+\
+ggsave(file.path(outdir, "Fig2B_SIGLEC6_ST8SIA6_Novel_Vln.png"), p2B, width = 8, height = 4, dpi = 400)\
+\
+# -----------------------------\
+# 7) Figure 2C: IEG genes DotPlot + IEG module score + Wilcoxon test\
+# -----------------------------\
+# 2C1: IEG genes dotplot\
+genes_2C <- c("FOS","JUN","EGR1")\
+p2C_genes <- DotPlot(seurat_obj, features = genes_2C, dot.scale = 8) +\
+  RotatedAxis() + theme(axis.title.x = element_blank())\
+\
+ggsave(file.path(outdir, "Fig2C1_IEGgenes_DotPlot.png"), p2C_genes, width = 6, height = 3.8, dpi = 400)\
+\
+# 2C2: IEG module score\
+IEG_genes <- c("FOS","JUN","JUNB","EGR1","ATF3","DUSP1","NR4A1")\
+IEG_present <- IEG_genes[IEG_genes %in% rownames(seurat_obj)]\
+\
+seurat_obj <- AddModuleScore(seurat_obj, features = list(IEG_present), name = "IEG_Response")\
+\
+df_ieq <- FetchData(seurat_obj, vars = c("IEG_Response1","seurat_clusters"))\
+w_ieq <- wilcox.test(IEG_Response1 ~ seurat_clusters, data = df_ieq)\
+\
+p_ieq <- VlnPlot(seurat_obj, features = "IEG_Response1", pt.size = 0.2) +\
+  ggtitle(paste0("IEG module score (Wilcoxon p=", signif(w_ieq$p.value, 3), ")"))\
+\
+ggsave(file.path(outdir, "Fig2C2_IEGscore_Vln.png"), p_ieq, width = 5.5, height = 4, dpi = 400)\
+\
+# -----------------------------\
+# 8) Figure 3: Lipid mediator genes + module score + Wilcoxon test\
+# -----------------------------\
+lipid_genes <- c("ALOX5","LTC4S","HPGDS\'94,\'94TBXAS1\'94,\'94PLA2G4A\'94)\
+lipid_present <- lipid_genes[lipid_genes %in% rownames(seurat_obj)]\
+\
+# DotPlot of lipid genes (3B)\
+p3B <- DotPlot(seurat_obj, features = lipid_present, dot.scale = 8) +\
+  RotatedAxis() + theme(axis.title.x = element_blank())\
+ggsave(file.path(outdir, "Fig3B_LipidGenes_DotPlot.png"), p3B, width = 6.5, height = 3.8, dpi = 400)\
+\
+# Lipid module score (3A)\
+seurat_obj <- AddModuleScore(seurat_obj, features = list(lipid_present), name = "MC_Lipid")\
+df_lipid <- FetchData(seurat_obj, vars = c("MC_Lipid1","seurat_clusters"))\
+w_lipid <- wilcox.test(MC_Lipid1 ~ seurat_clusters, data = df_lipid)\
+\
+p3A <- VlnPlot(seurat_obj, features = "MC_Lipid1", pt.size = 0.2) +\
+  ggtitle(paste0("Lipid mediator score (Wilcoxon p=", signif(w_lipid$p.value, 3), ")"))\
+\
+ggsave(file.path(outdir, "Fig3A_LipidScore_Vln.png"), p3A, width = 5.5, height = 4, dpi = 400)\
+\
+# -----------------------------\
+# 9) Differential expression: Cluster 0 vs 1 (for enrichment)\
+# -----------------------------\
+de <- FindMarkers(seurat_obj, ident.1 = 0, ident.2 = 1, logfc.threshold = 0, min.pct = 0.1)\
+de$gene <- rownames(de)\
+write.csv(de, file.path(outdir, "DE_cluster0_vs_cluster1.csv"), row.names = FALSE)\
+\
+# Filter significant genes for ORA\
+sig <- de[de$p_val_adj < 0.05 & de$avg_log2FC > 0.25, ]\
+write.csv(sig, file.path(outdir, "DE_sig_cluster0_vs_cluster1.csv"), row.names = FALSE)\
+\
+cat("Significant genes:", nrow(sig), "\\n")\
+\
+# -----------------------------\
+# 10) GO (BP) enrichment\
+# -----------------------------\
+mapped <- bitr(sig$gene, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)\
+\
+ego <- enrichGO(\
+  gene          = mapped$ENTREZID,\
+  OrgDb         = org.Hs.eg.db,\
+  ont           = "BP",\
+  pAdjustMethod = "BH",\
+  qvalueCutoff  = 0.2,\
+  readable      = TRUE\
+)\
+\
+p_go <- dotplot(ego, showCategory = 20) + ggtitle("GO BP enrichment: Cluster 0 upregulated genes")\
+ggsave(file.path(outdir, "Fig4A_GO_BP_DotPlot.png"), p_go, width = 7.5, height = 5.5, dpi = 400)\
+\
+write.csv(as.data.frame(ego), file.path(outdir, "GO_BP_enrichment_results.csv"), row.names = FALSE)\
+\
+# -----------------------------\
+# 11) Reactome enrichment\
+# -----------------------------\
+er <- enrichPathway(\
+  gene          = mapped$ENTREZID,\
+  pAdjustMethod = "BH",\
+  qvalueCutoff  = 0.2,\
+  readable      = TRUE\
+)\
+\
+p_react <- dotplot(er, showCategory = 20) + ggtitle("Reactome enrichment: Cluster 0 upregulated genes")\
+ggsave(file.path(outdir, "Fig4B_Reactome_DotPlot.png"), p_react, width = 7.5, height = 5.5, dpi = 400)\
+\
+write.csv(as.data.frame(er), file.path(outdir, "Reactome_enrichment_results.csv"), row.names = FALSE)\
+\
+# -----------------------------\
+# 12) (Optional Supplement) Degranulation module score\
+# -----------------------------\
+degran_genes <- c("CD63","LAMP1","LAMP2","RAB27A","VAMP8","STXBP2","UNC13D")\
+degran_present <- degran_genes[degran_genes %in% rownames(seurat_obj)]\
+\
+seurat_obj <- AddModuleScore(seurat_obj, features = list(degran_present), name = "MC_Degran")\
+df_deg <- FetchData(seurat_obj, vars = c("MC_Degran1","seurat_clusters"))\
+w_deg <- wilcox.test(MC_Degran1 ~ seurat_clusters, data = df_deg)\
+\
+p_deg <- VlnPlot(seurat_obj, features = "MC_Degran1", pt.size = 0.2) +\
+  ggtitle(paste0("Degranulation score (Wilcoxon p=", signif(w_deg$p.value, 3), ")"))\
+\
+ggsave(file.path(outdir, "Supp_DegranScore_Vln.png"), p_deg, width = 5.5, height = 4, dpi = 400)\
+\
+# -----------------------------\
+# 13) Save final Seurat object with module scores\
+# -----------------------------\
+saveRDS(seurat_obj, file.path(outdir, "seurat_obj_with_scores.rds"))\
+\
+cat("Done. Outputs saved to: ", normalizePath(outdir), "\\n")\
+############################################################}

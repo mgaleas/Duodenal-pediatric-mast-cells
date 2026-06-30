@@ -1,0 +1,218 @@
+library(slingshot)
+library(SingleCellExperiment)
+
+#convert object
+sce <- as.SingleCellExperiment(mast_clean)
+
+#run trajectory
+sce <- slingshot(
+  sce,
+  clusterLabels = 'RNA_snn_res.0.5',
+  reducedDim = 'UMAP',
+  start.clus = '0'
+)
+
+# visualize
+colors <- rainbow(length(unique(sce$RNA_snn_res.0.5)))[sce$RNA_snn_res.0.5]
+
+plot(
+  reducedDims(sce)$UMAP,
+  col = colors,
+  pch = 16,
+  asp = 1
+)
+
+lines(
+  SlingshotDataSet(sce),
+  lwd = 2,
+  col = 'black'
+)
+
+#extract pseudotime
+
+mast_clean$pseudotime <- slingPseudotime(sce)[,1]
+
+#pseudotime plosts
+
+df <- FetchData(
+  mast_clean,
+  vars = c(
+    "pseudotime",
+    "MITF",
+    "VAMP8",
+    "FOS",
+    "JUN",
+    "DUSP1"
+  )
+)
+
+library(ggplot2)
+
+ggplot(df, aes(x = pseudotime, y = FOS)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth() +
+  theme_classic()
+
+  #pseudotime by PCA
+
+  sce <- slingshot(
+  sce,
+  clusterLabels = 'RNA_snn_res.0.5',
+  reducedDim = 'PCA',
+  start.clus = '0'
+)
+
+#color cells by pseudotime
+
+colors <- colorRampPalette(c("blue","yellow","red"))(100)
+
+pt <- slingPseudotime(sce)[,1]
+
+plot(
+  reducedDims(sce)$UMAP,
+  col = colors[cut(pt, breaks = 100)],
+  pch = 16,
+  asp = 1
+)
+
+lines(SlingshotDataSet(sce), lwd = 2)
+
+###Plotting by pseudotime scores
+
+library(Seurat)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Optional: use RNA assay for broadest gene availability
+DefaultAssay(mast_clean) <- "RNA"
+
+# Define modules
+homeostatic_genes <- c("MITF", "GATA2", "TPSB2")
+
+acute_activation_genes <- c("FOS", "JUN", "DUSP1", "CD69")
+
+post_activation_genes <- c("ZFP36", "NFKBIA", "TNFAIP3", "KIT", "SYTL3")
+
+# Keep only genes present in the object
+homeostatic_genes <- homeostatic_genes[homeostatic_genes %in% rownames(mast_clean)]
+acute_activation_genes <- acute_activation_genes[acute_activation_genes %in% rownames(mast_clean)]
+post_activation_genes <- post_activation_genes[post_activation_genes %in% rownames(mast_clean)]
+
+# Add module scores
+mast_clean <- AddModuleScore(
+  mast_clean,
+  features = list(homeostatic_genes),
+  name = "Homeostatic_score"
+)
+
+mast_clean <- AddModuleScore(
+  mast_clean,
+  features = list(acute_activation_genes),
+  name = "Acute_activation_score"
+)
+
+mast_clean <- AddModuleScore(
+  mast_clean,
+  features = list(post_activation_genes),
+  name = "Post_activation_score"
+)
+
+# The score columns will be named:
+# Homeostatic_score1
+# Acute_activation_score1
+# Post_activation_score1
+
+#plot 1
+df_homeostatic <- FetchData(
+  mast_clean,
+  vars = c("pseudotime", "Homeostatic_score1")
+)
+
+ggplot(df_homeostatic, aes(x = pseudotime, y = Homeostatic_score1)) +
+  geom_point(alpha = 0.25, size = 0.6) +
+  geom_smooth(se = TRUE) +
+  theme_classic() +
+  labs(
+    title = "Homeostatic mast cell score over pseudotime",
+    x = "Pseudotime",
+    y = "Module score"
+  )
+
+  #plot 2
+  df_acute <- FetchData(
+  mast_clean,
+  vars = c("pseudotime", "Acute_activation_score1")
+)
+
+ggplot(df_acute, aes(x = pseudotime, y = Acute_activation_score1)) +
+  geom_point(alpha = 0.25, size = 0.6) +
+  geom_smooth(se = TRUE) +
+  theme_classic() +
+  labs(
+    title = "Acute activation score over pseudotime",
+    x = "Pseudotime",
+    y = "Module score"
+  )
+
+
+  #Plot 3
+
+  df_post <- FetchData(
+  mast_clean,
+  vars = c("pseudotime", "Post_activation_score1")
+)
+
+ggplot(df_post, aes(x = pseudotime, y = Post_activation_score1)) +
+  geom_point(alpha = 0.25, size = 0.6) +
+  geom_smooth(se = TRUE) +
+  theme_classic() +
+  labs(
+    title = "Post-activation adaptation score over pseudotime",
+    x = "Pseudotime",
+    y = "Module score"
+  )
+
+  #combined plost
+
+  df_scores <- FetchData(
+  mast_clean,
+  vars = c(
+    "pseudotime",
+    "Homeostatic_score1",
+    "Acute_activation_score1",
+    "Post_activation_score1"
+  )
+) %>%
+  pivot_longer(
+    cols = c(
+      "Homeostatic_score1",
+      "Acute_activation_score1",
+      "Post_activation_score1"
+    ),
+    names_to = "module",
+    values_to = "score"
+  )
+
+ggplot(df_scores, aes(x = pseudotime, y = score)) +
+  geom_point(alpha = 0.25, size = 0.6) +
+  geom_smooth(se = TRUE) +
+  facet_wrap(~ module, scales = "free_y", ncol = 1) +
+  theme_classic()
+
+  # Differential expression between early and late pseudotime (this generates a table)
+
+  mast_clean$pt_group <- cut(
+  mast_clean$pseudotime,
+  breaks = c(0,4,8,15),
+  labels = c("early","mid","late")
+)
+
+Idents(mast_clean) <- "pt_group"
+
+FindMarkers(
+  mast_clean,
+  ident.1 = "late",
+  ident.2 = "early"
+)
+

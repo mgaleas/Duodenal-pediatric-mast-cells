@@ -1,0 +1,48 @@
+library(pheatmap)
+library(RColorBrewer)
+
+# read both tables
+epi <- read.csv("epithelial_TGFb_average_expression.csv", check.names = FALSE)
+mast <- read.csv("mast_cell_TGFb_average_expression_by_cell_state.csv", check.names = FALSE)
+
+# make first column rownames
+rownames(epi) <- epi[,1]
+epi <- epi[,-1]
+
+rownames(mast) <- mast[,1]
+mast <- mast[,-1]
+
+# keep genes shared by both tables
+common_genes <- intersect(rownames(epi), rownames(mast))
+
+epi <- epi[common_genes, ]
+mast <- mast[common_genes, ]
+
+# combine epithelial subtypes + mast cell states
+combined_mat <- cbind(epi, mast)
+
+# optional: order columns with epithelial first, mast second
+combined_mat <- as.matrix(combined_mat)
+
+# row-scale so heatmap shows relative expression per gene
+combined_scaled <- t(scale(t(combined_mat)))
+
+# remove genes with zero variance if any
+combined_scaled <- combined_scaled[complete.cases(combined_scaled), ]
+
+# blue/purple palette distinct from orange-red palette
+heat_cols <- colorRampPalette(c(
+  "#f7fbff", "#c6dbef", "#6baed6", "#756bb1", "#54278f"
+))(100)
+
+pheatmap(
+  combined_scaled,
+  color = heat_cols,
+  cluster_rows = TRUE,
+  cluster_cols = TRUE,
+  border_color = NA,
+  fontsize_row = 10,
+  fontsize_col = 12,
+  angle_col = 90,
+  main = "TGFb ligand/receptor expression by epithelial and mast cell states"
+)

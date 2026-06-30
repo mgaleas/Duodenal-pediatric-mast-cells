@@ -1,0 +1,447 @@
+#Create modules
+
+metabolic_genes <- list(
+
+  Glycolysis = c(
+    "ALDOB","GPI","AKR1A1","ADH1C","ADH4","ALDH3A2",
+    "HK2","TPI1","PDHA1","ENO1"
+  ),
+
+  OXPHOS = c(
+    "MT-CYB","MT-CO3","MT-CO2","MT-ND3","MT-CO1",
+    "MT-ATP6","MT-ND4","MT-ND2","MT-ND1","MT-ND5"
+  ),
+
+  OXPHOS_CLEAN = C(clean_oxphos_genes <- c(
+  "UQCRQ",
+  "UQCRH",
+  "UQCRB",
+  "UQCR11",
+  "UQCR10",
+  "NDUFS5",
+  "NDUFC2",
+  "NDUFC1",
+  "NDUFB9",
+  "NDUFB8",
+  "NDUFB4",
+  "NDUFA4",
+  "NDUFA1",
+  "COX8A",
+  "COX7C",
+  "COX4I1",
+  "ATP6V1G1",
+  "ATP6V0E1",
+  "ATP6V0B",
+  "ATP6V0A2"
+))
+
+oxphos_limited <- c(
+  "ATP5F1D", "ATP6V0C", "COX17", "COX8A",
+  "NDUFA1", "NDUFA11", "NDUFB1", "NDUFB2",
+  "NDUFB4", "NDUFC1", "UQCR10", "UQCRH", "UQCRQ"
+)
+
+  FattyAcidMetabolism = c(
+    "ACSL4","ACADVL","ACSL5","HADHA","ACSL3",
+    "ADH1C","ADH4","ALDH3A2","ECI1","ACAA1"
+  ),
+
+  UnsaturatedFattyAcids = c(
+    "HADHA","ACAA1","HACD1","ACOX1","HSD17B12",
+    "ACOT7","ELOVL5","ELOVL6","PECR","ACOX3"
+  ),
+
+  CholesterolHomeostasis = c(
+    "CD9","CLU","LGALS3","S100A11","ACTG1",
+    "HMGCS1","ANTXR2","FDFT1","CTNNB1","ANXA5"
+  ),
+
+  mTORC1 = c(
+    "CD9","ACTR2","GBE1","PPP1R15A","HSPA5",
+    "ATP2A2","M6PR","SQSTM1","HSP90B1","ADIPOR2"
+  ),
+
+  Hypoxia = c(
+    "JUN","FOS","DUSP1","S100A4","PRKCA",
+    "BTG1","GBE1","PPP1R15A","HSPA5","NR3C1"
+  )
+)
+
+extra_metabolic_genes <- list(
+
+  ArachidonicAcid = c(
+    "PLA2G4A", "PLA2G4C", "PTGS1", "PTGS2", "ALOX5",
+    "ALOX5AP", "ALOX12", "ALOX15", "HPGDS", "LTC4S",
+    "PTGES", "PTGDS", "TBXAS1", "CYP4F3", "CYP2J2"
+  ),
+
+  MYC_Targets_V1 = c(
+    "MYC", "NPM1", "NCL", "ODC1", "LDHA",
+    "ENO1", "PKM", "TPI1", "GAPDH", "SLC2A1",
+    "HSPD1", "HSPE1", "HSP90AA1", "RPLP0", "RPS6"
+  ),
+
+  MYC_Targets_V2 = c(
+    "MYC", "MCM2", "MCM4", "MCM5", "PCNA",
+    "TYMS", "CAD", "DHODH", "IMPDH2", "PAICS",
+    "RRM1", "RRM2", "NME1", "SRSF1", "EIF4A1"
+  ),
+
+  PentosePhosphate = c(
+    "G6PD", "PGD", "PGLS", "TKT", "TALDO1",
+    "RPIA", "RPE", "PRPS1", "PRPS2", "RBKS"
+  ),
+
+  PurineMetabolism = c(
+    "PPAT", "GART", "PFAS", "PAICS", "ADSL",
+    "ATIC", "IMPDH1", "IMPDH2", "GMPS", "HPRT1",
+    "PNP", "ADA", "XDH"
+  ),
+
+  PyrimidineMetabolism = c(
+    "CAD", "DHODH", "UMPS", "TYMS", "TK1",
+    "DTYMK", "RRM1", "RRM2", "CMPK1", "NME1",
+    "UPP1", "UPP2"
+  )
+)
+
+metabolic_genes_full <- c(metabolic_genes, extra_metabolic_genes)
+
+metabolic_genes_full <- lapply(
+  metabolic_genes_full,
+  function(x) intersect(x, rownames(obj_mast))
+)
+
+sapply(metabolic_genes_full, length)
+
+#CORRECTED (RUN FIRST)
+
+# Check if all pathways are there
+
+score_cols <- paste0(names(metabolic_genes_full), "_Score")
+
+score_cols
+length(score_cols)
+
+#rebuild pathway_groups
+
+pathway_groups <- split(score_cols, ceiling(seq_along(score_cols) / 3))
+
+pathway_groups
+
+
+
+
+
+#add Modules
+
+obj_mast <- AddModuleScore(
+  obj_mast,
+  features = metabolic_genes,
+  name = "metabolic"
+)
+
+
+obj_mast <- AddModuleScore(
+  obj_mast,
+  features = metabolic_genes_full,
+  name = "metabolic"
+)
+
+score_cols <- grep("^metabolic", colnames(obj_mast@meta.data), value = TRUE)
+
+new_names <- paste0(names(metabolic_genes_full), "_Score")
+
+colnames(obj_mast@meta.data)[
+  match(score_cols, colnames(obj_mast@meta.data))
+] <- new_names
+
+#Name "cleanly"
+colnames(obj_mast@meta.data)[grep("metabolic", colnames(obj_mast@meta.data))] <- names(metabolic_genes)
+
+# Add module scores
+obj_mast <- AddModuleScore(
+  obj_mast,
+  features = metabolic_genes,
+  name = "metabolic"
+)
+
+# Rename score columns
+score_cols <- grep("^metabolic", colnames(obj_mast@meta.data), value = TRUE)
+
+colnames(obj_mast@meta.data)[match(score_cols, colnames(obj_mast@meta.data))] <-
+  paste0(names(metabolic_genes), "_Score")
+
+  library(Seurat)
+library(ggplot2)
+library(patchwork)
+
+score_cols <- paste0(names(metabolic_genes), "_Score")
+
+plots <- lapply(score_cols, function(score) {
+  VlnPlot(
+    obj_mast,
+    features = score,
+    group.by = "celltype",
+    pt.size = 0.1
+  ) +
+    ggtitle(score) +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1),
+      plot.title = element_text(size = 10)
+    )
+})
+
+wrap_plots(plots, ncol = 4)
+
+#cleaner plots with stats
+
+library(Seurat)
+library(ggplot2)
+library(patchwork)
+library(ggpubr)
+library(dplyr)
+
+score_cols <- grep("_Score$", colnames(obj_mast@meta.data), value = TRUE)
+
+pathway_groups <- split(score_cols, ceiling(seq_along(score_cols) / 3))
+
+make_vln_panel <- function(features, group_var = "seurat_clusters") {
+
+  plots <- lapply(features, function(score) {
+
+    pathway_name <- gsub("_Score$", "", score)
+
+    pval <- kw_stats %>%
+      dplyr::filter(Pathway == pathway_name) %>%
+      dplyr::pull(p.adj)
+
+    p_label <- paste0("BH adj. p = ", signif(pval, 3))
+
+    VlnPlot(
+      obj_mast,
+      features = score,
+      group.by = group_var,
+      pt.size = 0.05
+    ) +
+      ggtitle(pathway_name) +
+      annotate(
+        "text",
+        x = Inf,
+        y = Inf,
+        label = p_label,
+        hjust = 1.1,
+        vjust = 1.5,
+        size = 3
+      ) +
+      xlab("Cluster") +
+      ylab("Module score") +
+      theme_classic() +
+      theme(
+        plot.title = element_text(size = 11, face = "bold"),
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "none"
+      )
+  })
+
+  wrap_plots(plots, ncol = 3)
+}
+
+#add stats
+
+stats_df <- obj_mast@meta.data %>%
+  dplyr::select(seurat_clusters, all_of(score_cols)) %>%
+  tidyr::pivot_longer(
+    cols = all_of(score_cols),
+    names_to = "Pathway",
+    values_to = "Score"
+  ) %>%
+  dplyr::mutate(
+    seurat_clusters = as.factor(seurat_clusters),
+    Pathway = gsub("_Score$", "", Pathway)
+  )
+
+  library(rstatix)
+
+kw_stats <- stats_df %>%
+  dplyr::group_by(Pathway) %>%
+  rstatix::kruskal_test(Score ~ seurat_clusters) %>%
+  rstatix::adjust_pvalue(method = "BH") %>%
+  rstatix::add_significance("p.adj")
+
+  #plot
+
+  panel1 <- make_vln_panel(pathway_groups[[1]], kw_stats)
+panel2 <- make_vln_panel(pathway_groups[[2]], kw_stats)
+panel3 <- make_vln_panel(pathway_groups[[3]], kw_stats)
+panel4 <- make_vln_panel(pathway_groups[[4]], kw_stats)
+panel5 <- make_vln_panel(pathway_groups[[5]], kw_stats)
+
+panel1
+panel2
+panel3
+panel4
+panel5
+
+  #run panels
+
+  obj_mast$celltype <- Idents(obj_mast) #or mctype if only mcs
+
+panel1 <- make_vln_panel(pathway_groups[[1]], kw_stats)
+panel2 <- make_vln_panel(pathway_groups[[2]], kw_stats)
+panel3 <- make_vln_panel(pathway_groups[[3]], kw_stats)
+panel4 <- make_vln_panel(pathway_groups[[4]], kw_stats)
+
+
+-------------------------
+
+#option 2 for metabolic pathways
+
+library(Seurat)
+library(dplyr)
+library(ggplot2)
+library(ggpubr)
+library(purrr)
+
+# Combine gene sets
+all_metabolic_genes <- c(metabolic_genes, extra_metabolic_genes)
+
+# Check genes present/missing
+pathway_gene_check <- lapply(all_metabolic_genes, function(gene_set) {
+  list(
+    present = gene_set[gene_set %in% rownames(mast_clean)],
+    missing = gene_set[!gene_set %in% rownames(mast_clean)]
+  )
+})
+
+# Add module scores, one pathway at a time
+for (pathway in names(all_metabolic_genes)) {
+
+  genes_present <- all_metabolic_genes[[pathway]][
+    all_metabolic_genes[[pathway]] %in% rownames(mast_clean)
+  ]
+
+  if (length(genes_present) >= 2) {
+    mast_clean <- AddModuleScore(
+      mast_clean,
+      features = list(genes_present),
+      name = paste0(pathway, "_Score")
+    )
+
+    # Rename Seurat-created column from Pathway_Score1 to Pathway_Score
+    old_name <- paste0(pathway, "_Score1")
+    new_name <- paste0(pathway, "_Score")
+
+    colnames(mast_clean@meta.data)[
+      colnames(mast_clean@meta.data) == old_name
+    ] <- new_name
+  }
+}
+
+#Summaries/Stats
+
+score_cols <- grep("_Score$", colnames(mast_clean@meta.data), value = TRUE)
+
+score_stats <- lapply(score_cols, function(score) {
+
+  df <- FetchData(
+    mast_clean,
+    vars = c(score, "MastCellState")
+  )
+
+  colnames(df) <- c("score", "MastCellState")
+
+  test <- wilcox.test(score ~ MastCellState, data = df)
+
+  summary_df <- df %>%
+    group_by(MastCellState) %>%
+    summarise(
+      mean_score = mean(score),
+      median_score = median(score),
+      sd_score = sd(score),
+      n = n(),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      pathway = score,
+      p_value = test$p.value
+    )
+
+  summary_df
+}) %>%
+  bind_rows()
+
+score_stats
+
+#Plot
+
+plot_pathway_score <- function(score_col) {
+
+  df <- FetchData(
+    mast_clean,
+    vars = c(score_col, "MastCellState")
+  )
+
+  colnames(df) <- c("score", "MastCellState")
+
+  df$MastCellState <- factor(
+    df$MastCellState,
+    levels = c("Homeostatic", "Activation-primed")
+  )
+
+  ggplot(df, aes(x = MastCellState, y = score, fill = MastCellState)) +
+    geom_violin(trim = FALSE, alpha = 0.7) +
+    geom_jitter(
+      aes(color = MastCellState),
+      width = 0.15,
+      size = 1.2,
+      alpha = 0.6
+    ) +
+    stat_compare_means(
+      method = "wilcox.test",
+      label = "p.format",
+      label.x = 1.5,
+      label.y = max(df$score, na.rm = TRUE) * 1.08
+    ) +
+    theme_minimal() +
+    labs(
+      title = gsub("_Score$", "", score_col),
+      x = "",
+      y = "Module score"
+    ) +
+    theme(
+      legend.position = "none"
+    )
+}
+
+#Custom panel and heatmap
+
+library(dplyr)
+library(tidyr)
+library(pheatmap)
+library(tibble)
+
+scores_to_plot <- c(
+  "ArachidonicAcid_Score",
+  "CholesterolHomeostasis_Score",
+  "mTORC1_Score",
+  "Hypoxia_Score",
+  "MYC_Targets_V1_Score"
+)
+
+score_summary <- mast_clean@meta.data %>%
+  dplyr::select(cluster_label, all_of(scores_to_plot)) %>%
+  dplyr::group_by(cluster_label) %>%
+  dplyr::summarise(
+    dplyr::across(all_of(scores_to_plot), ~ mean(.x, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>%
+  tibble::column_to_rownames("cluster_label")
+
+pheatmap(
+  t(score_summary),
+  scale = "row",
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  main = "Metabolic scores by cluster"
+)

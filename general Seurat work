@@ -1,0 +1,254 @@
+ #Load object
+
+#If rds
+readRDS("object_name.rds")
+#if RData
+load("object_name")
+
+#Explore
+
+object_name #gives you object details
+
+#Metadata columns
+
+colnames(object_name@meta.data)
+
+#View contents in column
+
+table(object_namename$column_name)
+
+#to delete a metadata column
+
+object_name$state <- NULL
+
+#To rename clusters
+
+object_name$column_name <- gsub("OldClusterName", "NewClusterName", object_name$column_name)
+
+#To define order for plotting
+
+mast_clean$MastCellState <- factor(
+    mast_clean$MastCellState,
+    levels = c("Homeostatic", "Activation-primed")
+)
+
+DotPlot(
+    mast_id,
+     features = c("TPSAB1", "CPA3", "MS4A2", "KIT", "CD3D", "CD3E", "TRAC")
+ ) + RotatedAxis()
+
+ DefaultAssay(mast_id) <- "SCT"
+
+ # Normalize
+ mast_id <- SCTransform(mast_id, verbose = FALSE)
+
+ # PCA
+ mast_id <- RunPCA(mast_id, verbose = FALSE)
+
+ # Inspect variance explained
+ ElbowPlot(mast_id)
+pcs_use <- 1:8   # <-- adjust after looking at elbow
+
+ # Neighbors + clustering
+ mast_id <- FindNeighbors(mast_id, dims = pcs_use)
+
+ mast_id <- FindClusters(mast_id, resolution = 0.2)
+
+
+ # UMAP
+ mast_id <- RunUMAP(mast_id, dims = pcs_use)
+
+
+ # Plot
+ DimPlot(mast_id, label = TRUE)
+ mast_id <- FindClusters(mast_id, resolution = 0.5)
+
+ mast_id <- FindClusters(mast_id, resolution = 0.4)
+
+ mast_id <- RunUMAP(mast_id, dims = pcs_use)
+
+# Naming clusters
+# Check current cluster IDs
+levels(seurat_obj)
+
+# Rename clusters
+seurat_obj <- RenameIdents(
+  seurat_obj,
+  `0` = "Mast cells",
+  `1` = "T cells",
+  `2` = "B cells",
+  `3` = "Epithelial"
+)
+
+
+#DEG genes extraction and plotting (chabge filter parameters as needed)
+
+markers_clean <- markers %>%
+     filter(
+         pct.1 > 0.2,
+         avg_log2FC > 0.25,
+         p_val_adj < 0.05
+     )
+ top_genes <- markers_clean %>%
+     group_by(cluster) %>%
+     slice_max(order_by = avg_log2FC, n = 5) %>%
+     pull(gene) %>%
+     unique()
+> VlnPlot(
+     mast_clean,
+     features = top_genes,
+     pt.size = 0,
+     ncol = 3
+ )
+
+ #plotting UMAP with cluster names
+
+ DimPlot(
+     mast_id,
+     group.by = "MastCellState",
+     label = TRUE,
+     repel = TRUE
+ )
+
+ #Creating a module score
+
+
+ activation_genes <- list(c(
+  "JUN",
+  "FOS",
+  "FOSB",
+  "EGR1",
+  "CD63",
+  "CD69",
+  "IFITM3",
+  "ENPP3",
+  "DNAJA1",
+  "HSPA1A"
+))
+
+mast_id <- AddModuleScore(
+    mast_id,
+    features = activation_genes,
+    name = "ActivationScore"
+)
+
+#Run stats
+
+activation_df <- FetchData(
+    mast_id,
+    vars = c("ActivationScore1", "MastCellState")
+)
+
+wilcox.test(
+    ActivationScore1 ~ MastCellState,
+    data = activation_df
+)
+
+#With cluster ids
+
+# Established activation genes
+established_genes <- c(
+  "CD63", "CD69", "ENPP3",
+  "FCER1A", "CTSG", "IFITM3"
+)
+
+# Keep only genes present
+established_genes <- established_genes[
+  established_genes %in% rownames(mast_clean)
+]
+
+# Add module score
+mast_clean <- AddModuleScore(
+  mast_clean,
+  features = list(established_genes),
+  name = "EstablishedActivationScore"
+)
+
+#Plot
+
+
+ggplot(
+  established_df,
+  aes(x = MastCellState, y = EstablishedActivationScore1, fill = MastCellState)
+) +
+  geom_violin(trim = FALSE, alpha = 0.7) +
+  geom_jitter(
+    aes(color = MastCellState),
+    width = 0.15,
+    size = 1.2,
+    alpha = 0.6
+  ) +
+  stat_compare_means(
+    method = "wilcox.test",
+    label = "p.format",
+    label.x = 1.5,
+    label.y = max(established_df$EstablishedActivationScore1) * 1.05
+  ) +
+  theme_minimal() +
+  labs(
+    x = "",
+    y = "Established activation score",
+    title = "Established activation score by mast cell state"
+  ) +
+  theme(
+    legend.position = "none"
+  )
+
+
+
+  #other module scoring way
+
+  library(Seurat)
+library(ggplot2)
+library(ggpubr)
+
+# Make sure cluster identities are set
+Idents(mast_clan) <- "seurat_clusters"
+
+# Optional: rename cluster labels
+mast_clan$mast_cell_state <- plyr::mapvalues(
+  x = as.character(mast_clan$seurat_clusters),
+  from = c("0", "1", "2"),
+  to = c("Cluster 0", "Cluster 1", "Cluster 2")
+)
+
+# Extract plotting data
+plot_df <- FetchData(
+  mast_clan,
+  vars = c("Activation_Score1", "mast_cell_state")
+)
+
+colnames(plot_df) <- c("activation_score", "mast_cell_state")
+
+# Violin plot with dots and stats
+p_activation_stats <- ggplot(
+  plot_df,
+  aes(x = mast_cell_state, y = activation_score, fill = mast_cell_state)
+) +
+  geom_violin(trim = FALSE, alpha = 0.75, color = "black") +
+  geom_jitter(
+    aes(color = mast_cell_state),
+    width = 0.15,
+    size = 1.4,
+    alpha = 0.65
+  ) +
+  stat_compare_means(
+    method = "kruskal.test",
+    label = "p.format",
+    label.x.npc = "center",
+    label.y.npc = 0.92
+  ) +
+  labs(
+    title = "Activation score by mast cell cluster",
+    x = NULL,
+    y = "Activation score"
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(hjust = 0.5),
+    axis.text.x = element_text(size = 11),
+    axis.text.y = element_text(size = 11)
+  )
+
+p_activation_stats

@@ -1,0 +1,149 @@
+## =========================
+## 1. Install/load packages
+## =========================
+if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
+
+pkgs <- c("Seurat", "tidyverse", "patchwork", "pheatmap", "remotes")
+for (p in pkgs) if (!requireNamespace(p, quietly = TRUE)) install.packages(p)
+
+if (!requireNamespace("nichenetr", quietly = TRUE)) {
+  remotes::install_github("saeyslab/nichenetr")
+}
+
+library(Seurat)
+library(tidyverse)
+library(nichenetr)
+library(pheatmap)
+
+## =========================
+## 2. Copy RDS files from GCS
+## =========================
+system("gsutil cp 'gs://fc-8dad6f36-9b66-4578-8a2e-c17738fc64b8/CZIgutAGE_Epithelial_annotated.rds' ./epithelial.rds")
+
+system("gsutil cp 'gs://fc-8dad6f36-9b66-4578-8a2e-c17738fc64b8/GutAge Duodenum immune cells merged/mast_clean_FINAL_named_states_preserved_umap.rds' ./mast_cells.rds")
+
+epi <- readRDS("./epithelial.rds")
+mast <- readRDS("./mast_cells.rds")
+
+## Check metadata columns
+colnames(epi@meta.data)
+colnames(mast@meta.data)
+
+library(Seurat)
+library(tidyverse)
+library(nichenetr)
+library(pheatmap)
+
+## Objects already loaded:
+## mast = mast cell Seurat object
+## epi  = epithelial Seurat object
+
+mast_sender <- mast
+epi_receiver <- epi
+
+DefaultAssay(mast_sender) <- "RNA"
+DefaultAssay(epi_receiver) <- "RNA"
+
+## Load NicheNet ligand-receptor network
+lr_network <- readRDS(url(
+  "https://zenodo.org/record/7074291/files/lr_network_human_21122021.rds"
+))
+
+weighted_networks <- readRDS(url(
+  "https://zenodo.org/record/7074291/files/weighted_networks_nsga2r_final.rds"
+))
+
+## Get expressed genes
+expressed_genes_sender <- get_expressed_genes(
+  ident = NULL,
+  seurat_obj = mast_sender,
+  pct = 0.10
+)
+
+expressed_genes_receiver <- get_expressed_genes(
+  ident = NULL,
+  seurat_obj = epi_receiver,
+  pct = 0.10
+)
+
+## Keep ligand-receptor pairs where:
+## ligand is expressed in mast cells
+## receptor is expressed in epithelial cells
+lr_links <- lr_network %>%
+  filter(
+    from %in% expressed_genes_sender,
+    to %in% expressed_genes_receiver
+  ) %>%
+  distinct(from, to, .keep_all = TRUE)
+
+## Add NicheNet LR weights
+lr_links_weighted <- lr_links %>%
+  left_join(
+    weighted_networks$lr_sig %>%
+      select(from, to, weight),
+    by = c("from", "to")
+  ) %>%
+  filter(!is.na(weight)) %>%
+  arrange(desc(weight))
+
+write.csv(
+  lr_links_weighted,
+  "mast_to_epithelial_expressed_ligand_receptor_pairs.csv",
+  row.names = FALSE
+)
+
+## Select top LR pairs for heatmap
+top_lr_links <- lr_links_weighted %>%
+  slice_max(weight, n = 50)
+
+## Make ligand x receptor matrix
+lr_matrix <- top_lr_links %>%
+  select(from, to, weight) %>%
+  pivot_wider(
+    names_from = to,
+    values_from = weight,
+    values_fill = 0
+  ) %>%
+  column_to_rownames("from") %>%
+  as.matrix()
+
+## Plot heatmap
+pdf("mast_sender_to_epithelial_receiver_LR_heatmap.pdf", width = 10, height = 8)
+pheatmap(
+  lr_matrix,
+  cluster_rows = TRUE,
+  cluster_cols = TRUE,
+  main = "Mast cell ligands → epithelial receptors"
+)
+dev.off()
+
+png("mast_sender_to_epithelial_receiver_LR_heatmap.png", width = 1400, height = 1100, res = 150)
+pheatmap(
+  lr_matrix,
+  cluster_rows = TRUE,
+  cluster_cols = TRUE,
+  main = "Mast cell ligands → epithelial receptors"
+)
+dev.off()
+
+
+
+
+
+library(dplyr)
+library(ggplot2)
+
+plot_df <- niche_output %>%
+  filter(target %in% c("PARD3")) %>%
+  arrange(desc(weight)) %>%
+  mutate(interaction = paste(ligand, target, sep = " -> "))
+
+ggplot(plot_df,
+       aes(x = reorder(interaction, weight),
+           y = weight)) +
+  geom_col() +
+  coord_flip() +
+  theme_classic(base_size = 14) +
+  labs(x = "",
+       y = "NicheNet interaction weight",
+       title = "Predicted mast cell–epithelial interactions")

@@ -1,0 +1,8 @@
+"Pathway","p_value","adj_p","label"
+"Hypoxia_Score",1.78513052678107e-05,6.24795684373375e-05,"adj. p = 6.25e-05"
+"OXPHOS_Score",1.20825838377983e-05,6.24795684373375e-05,"adj. p = 6.25e-05"
+"mTORC1_Score",8.56292762093428e-05,0.000199801644488466,"adj. p = 2e-04"
+"CholesterolHomeostasis_Score",0.0404216129360229,0.0707378226380401,"adj. p = 0.0707"
+"Glycolysis_Score",0.102757598990017,0.143860638586024,"adj. p = 0.144"
+"UnsaturatedFattyAcids_Score",0.693015846012095,0.808518487014111,"adj. p = 0.809"
+"FattyAcidMetabolism_Score",0.824621592678591,0.824621592678591,"adj. p = 0.825"
